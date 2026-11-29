@@ -872,6 +872,14 @@ a.btn{text-decoration:none;display:inline-block}
 .updpop{position:fixed;inset:0;z-index:300;display:grid;place-items:center;background:#0008;padding:16px}
 .updcard{width:min(480px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-lg);padding:20px;box-shadow:0 20px 60px var(--shadow)}
 .updcard h3{margin:0 0 4px}.updnotes{white-space:pre-wrap;font-size:13px;max-height:220px;overflow:auto;margin:10px 0;padding:10px;border-radius:var(--r-sm);background:var(--panel2)}
+.fpick{position:fixed;inset:0;z-index:250;display:grid;place-items:start center;overflow:auto;background:#000a;padding:24px 14px}
+.fpick[hidden]{display:none}.fpcard{width:min(1180px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-lg);padding:18px 20px}
+.fphead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}.fphead h2{margin:0 0 2px}
+.fpframes{display:flex;gap:12px;margin:6px 0 14px;flex-wrap:wrap}.fpframes .fr{flex:1;min-width:200px;max-width:360px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2);cursor:pointer;padding:0;color:var(--text);font:inherit;text-align:left}
+.fpframes .fr img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}.fpframes .fr span{display:block;padding:6px 10px;font-size:12.5px}
+.fpframes .fr.on{border-color:var(--acc)}.fpframes .fr:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.fpgrid #phone{width:100%;max-width:280px;display:block;margin:0 auto 6px;border-radius:14px;background:#000}.fpcap{margin-top:10px}.fpcap summary{cursor:pointer;font-weight:600}
+#ed{touch-action:none}
 </style>
 </head>
 <body>
@@ -888,7 +896,6 @@ a.btn{text-decoration:none;display:inline-block}
   <button class="navi" data-tab="creators"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></span>Creators<span class="cnt" id="nCreators"></span></button>
   <div class="navgrp">Library</div>
   <button class="navi" data-tab="clips"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-clips"/></svg></span>My clips<span class="cnt" id="nclips"></span></button>
-  <button class="navi" data-tab="tpl"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-layout"/></svg></span>Templates</button>
   <div class="navgrp">Discover</div>
   <button class="navi" data-tab="youtube"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></span>YouTube<span class="cnt hot" id="nYt"></span></button>
   <button class="navi" data-tab="campaigns"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></span>Campaigns<span class="cnt" id="nCamp"></span></button>
@@ -944,11 +951,8 @@ Clip the funniest moments from the podcast. 15-45 seconds. Must include #brandna
         <option value="business">Business / education</option><option value="sports">Sports</option><option value="vlog">Vlog / other</option></select>
       <span class="mut">Length</span><select id="vodLen"><option value="">Auto / from brief</option><option value="10-20">10-20 s</option><option value="15-30">15-30 s</option>
         <option value="30-60">30-60 s</option><option value="45-90">45-90 s</option></select>
-      <span class="mut">Layout</span><select id="vodLayout"><option value="auto">Auto</option><option value="template">My template (facecam + game)</option>
-        <option value="fit">Whole video (solid background)</option><option value="fill">Fill screen (centre crop)</option></select>
       <span class="mut">Spoken</span><select id="vodSpeech"><option value="">Default (Settings)</option><option value="auto">Auto-detect</option><option value="en">English</option><option value="hi">Hindi, हिंदी captions</option><option value="hi-rom">Hindi, Hinglish (Roman) captions</option><option value="ne">Nepali, नेपाली captions</option><option value="ne-rom">Nepali, Roman captions</option></select>
-      <span class="mut">Template</span><select id="vodTpl"></select>
-      <button class="btn pri" id="vodGo"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Find the best moments</button>
+      <button class="btn pri" id="vodGo">Next: set up the frame</button>
       <button class="btn" id="vodStop" style="display:none">Stop</button>
     </div>
     <div id="vodStatus" style="margin-top:10px;display:none">
@@ -1020,46 +1024,37 @@ Clip the funniest moments from the podcast. 15-45 seconds. Must include #brandna
 </section>
 
 <!-- ================= TEMPLATE ================= -->
-<section id="tpl">
-  <div class="phead"><div><h1>Templates</h1><p>Where the facecam and gameplay sit for each streamer. New clips from a stream use its template.</p></div></div>
-  <div class="grid2">
+<div class="fpick" id="fpick" hidden role="dialog" aria-modal="true" aria-labelledby="fpTitle"><div class="fpcard">
+  <div class="fphead"><div><h2 id="fpTitle">Set up the frame</h2><p class="mut" id="fpSub">Pick the frame that shows the facecam and the game best, then place the boxes.</p></div>
+    <button class="btn sm" id="fpClose" aria-label="Close">✕</button></div>
+  <div class="fpframes" id="fpFrames"></div>
+  <div class="grid2 fpgrid">
     <div>
-      <div class="card">
-        <div class="row" style="margin-bottom:12px">
-          <input id="capUrl" style="flex:1;min-width:220px" placeholder="Stream link to capture from">
-          <button class="btn pri" id="capBtn"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Capture frame from live</button>
-          <span class="mut" id="capMsg"></span>
-        </div>
-        <div id="stage"><canvas id="ed"></canvas></div>
-        <div class="legend"><span><i style="background:var(--acc)"></i>Facecam</span><span><i style="background:var(--acc2)"></i>Gameplay</span><span>Drag a box to move it · drag its corner or scroll on it to resize</span></div>
-      </div>
-      <div class="card" style="margin-top:16px">
-        <h3>Caption style</h3>
-        <div class="styles" id="styles"></div>
-      </div>
+      <div id="stage"><canvas id="ed"></canvas></div>
+      <div class="legend"><span><i style="background:var(--acc)"></i>Facecam</span><span><i style="background:var(--acc2)"></i>Gameplay</span><span>Drag a box to move it · drag its corner or scroll to resize</span></div>
+      <details class="fpcap"><summary>Caption style</summary><div class="styles" id="styles"></div>
+        <label class="f">Caption height</label><input type="range" id="capY" min="0.15" max="0.92" step="0.01">
+        <label class="f"><input type="checkbox" id="hookOn"> Show hook title for the first 3.5 s</label></details>
     </div>
     <div>
-      <div class="card">
-        <canvas id="phone" width="540" height="960"></canvas>
-        <label class="f">Layout</label>
-        <div class="seg" id="layoutSeg"><button data-v="split">Cam + Gameplay</button><button data-v="full">Gameplay only</button></div>
-        <div id="splitOpts">
-          <label class="f">Cam position</label>
-          <div class="seg" id="posSeg"><button data-v="top">Top</button><button data-v="bottom">Bottom</button></div>
-          <label class="f">Cam size <span id="splitV" class="mut"></span></label>
-          <input type="range" id="split" min="0.2" max="0.6" step="0.01">
-        </div>
-        <label class="f">Caption height</label>
-        <input type="range" id="capY" min="0.15" max="0.92" step="0.01">
-        <label class="f"><input type="checkbox" id="hookOn"> Show hook title for the first 3.5 s</label>
-        <label class="f">Template name</label>
-        <div class="row"><input id="tplName" style="flex:1" placeholder="e.g. Kai GTA"><button class="btn pri" id="saveTpl">Save</button></div>
-        <div class="row" style="margin-top:8px"><select id="tplLoad" style="flex:1"></select><button class="btn" id="delTpl">Delete</button></div>
-        <div class="hint">The saved template is used for every new clip. Change it any time, even mid-stream.</div>
+      <canvas id="phone" width="540" height="960"></canvas>
+      <label class="f">Layout</label>
+      <div class="seg" id="layoutSeg"><button data-v="split">Cam + Gameplay</button><button data-v="full">Gameplay only</button><button data-v="fit">Whole picture</button></div>
+      <div id="splitOpts">
+        <label class="f">Cam position</label>
+        <div class="seg" id="posSeg"><button data-v="top">Top</button><button data-v="bottom">Bottom</button></div>
+        <label class="f">Cam size <span id="splitV" class="mut"></span></label>
+        <input type="range" id="split" min="0.2" max="0.6" step="0.01">
+        <label class="f">Face tracking</label>
+        <div class="seg" id="trackSeg"><button data-v="">Off</button><button data-v="face">Follow the face</button><button data-v="speaker">Follow who talks</button></div>
+        <div class="hint" id="trackHint">The facecam window follows the streamer when they move. With two people on camera, “Follow who talks” moves to whoever is speaking. Adds a few seconds to each clip.</div>
       </div>
+      <div class="hint" id="fitHint" style="display:none">The whole landscape picture sits in the middle of the vertical clip. You can still add a facecam later in the editor.</div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="fpCancel">Cancel</button><button class="btn pri" id="fpGo"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Start clipping</button></div>
+      <div class="hint">Saved for this channel: next time (and for auto-clip) these boxes are ready.</div>
     </div>
   </div>
-</section>
+</div></div>
 
 <!-- ================= CLIPS ================= -->
 <section id="clips">
@@ -1829,7 +1824,7 @@ function drawCamps() {
     const c = CAMPS.mine.find(x => x.id === sel.dataset.cpuse), v = sel.value; sel.value = ''; if (!c || !v) return;
     if (v === 'video') { $('#vodBrief').value = c.brief; $('#vodBriefBox').open = true; if (c.length) $('#vodLen').value = c.length; goTab('videos'); toast(`"${c.name}" rules added, paste the video link`); return; }
     if (v.startsWith('slot:')) {
-      const r = await api('/api/live/campaign', {slot: +v.slice(5), brief: c.brief, layout: 'auto', length: c.length || ''});
+      const r = await api('/api/live/campaign', {slot: +v.slice(5), brief: c.brief, length: c.length || ''});
       if (r.ok) { toast(`Live stream ${v.slice(5)} now follows "${c.name}"`); poll(); } return;
     }
     const r = await api('/api/watch/update', {id: v.slice(3), brief: c.brief});
@@ -1856,20 +1851,13 @@ function layoutOpts(v) {
 async function loadLayouts() {
   const j = await api('/api/layouts'); if (!j.ok) return;
   SAVED_LAYOUTS = j.layouts || [];
-  { const s = $('#vodLayout'), v = s.value; s.innerHTML = layoutOpts(v); }
-  document.querySelectorAll('.scard .cy').forEach(s => { const v = s.value; s.innerHTML = layoutOpts(v); });
   document.querySelectorAll('select[data-k="layout"]').forEach(s => { const v = s.dataset.v || s.value; s.innerHTML = layoutOpts(v); });
 }
 window.loadLayouts = loadLayouts;
 async function loadConfig() {
   const j = await api('/api/config'); if (!j.ok) return;
   CFG = j; loadLayouts(); document.documentElement.classList.toggle('lite', !!j.lite);
-  const names = Object.keys(CFG.templates);
-  const opts = names.map(n => `<option ${n === CFG.settings.template ? 'selected' : ''}>${esc(n)}</option>`).join('');
-  $('#tplLoad').innerHTML = opts;
-  document.querySelectorAll('.scard .tp').forEach(sel => { const v = sel.value; sel.innerHTML = tplOptions(v || CFG.settings.template); });
-  { const v = $('#vodTpl').value; $('#vodTpl').innerHTML = tplOptions(v || CFG.settings.template); }
-  if (!T) loadTemplate(CFG.settings.template in CFG.templates ? CFG.settings.template : names[0]);
+  if (!T) loadTemplate(CFG.settings.template in CFG.templates ? CFG.settings.template : 'Default');
   $('#styles').innerHTML = Object.entries(CFG.styles).map(([k, s]) => {
     const w = s.upper ? ['THIS', 'IS', 'INSANE'] : ['This', 'is', 'insane'];
     const word = (t, i) => `<span style="color:${i === 1 && s.mode !== 'plain' ? s.hi : s.color}">${t}</span>`;
@@ -1896,10 +1884,8 @@ async function loadConfig() {
 }
 function loadTemplate(name) {
   T = JSON.parse(JSON.stringify({...CFG.defaults, ...(CFG.templates[name] || {})}));
-  $('#tplName').value = name; $('#tplLoad').value = name;
   syncControls(); drawAll();
 }
-$('#tplLoad').onchange = e => loadTemplate(e.target.value);
 
 
 /* ---------- live (multiple streams) ---------- */
@@ -1916,9 +1902,8 @@ function streamCard(slot) {
   el.innerHTML = `<div class="top"><span class="slot">Stream ${slot}</span><span class="dot"></span><b class="st">Idle</b>
       <span class="mut nm"></span><button class="btn sm rm" style="margin-left:auto" title="Remove">✕</button></div>
     <div class="row"><input class="u" placeholder="Paste a YouTube live link, Twitch link or name, or TikTok link (tiktok.com/@name)">
-      <select class="tp" title="Template for this stream's clips"></select>
       <select class="spch" title="What the streamer speaks - for the captions"><option value=""><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg>Language: default</option><option value="auto">Auto-detect</option><option value="en">English</option><option value="hi">Hindi – हिंदी captions</option><option value="hi-rom">Hindi – Hinglish (Roman) captions</option><option value="ne">Nepali – नेपाली captions</option><option value="ne-rom">Nepali – Roman captions</option></select>
-      <button class="btn pri go">Start</button><button class="btn stop" disabled>Stop</button>
+      <button class="btn pri go">Next</button><button class="btn stop" disabled>Stop</button>
       <button class="btn sec cut" disabled><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Clip now</button></div>
     <details class="camp" style="margin:8px 0 4px"><summary style="cursor:pointer;font-weight:600"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Campaign brief for this stream <span class="mut csum" style="font-weight:400"></span></summary>
       <textarea class="cb" rows="4" style="width:100%;margin-top:8px" placeholder="Paste the campaign rules for this stream, e.g.
@@ -1926,8 +1911,6 @@ Clip the funniest reactions. 15-45 seconds. Must include #brand #ad and tag @bra
       <div class="row" style="margin-top:6px">
         <span class="mut">Length</span><select class="cl"><option value="">From brief / auto</option><option value="10-20">10-20 s</option><option value="15-30">15-30 s</option>
           <option value="30-60">30-60 s</option><option value="45-90">45-90 s</option></select>
-        <span class="mut">Layout</span><select class="cy"><option value="auto">Auto</option><option value="template">My template (facecam + game)</option>
-          <option value="fit">Whole video (solid background)</option><option value="fill">Fill screen (centre crop)</option></select>
         <button class="btn sm cup" style="display:none">✔ Update campaign now</button>
       </div>
       <div class="hint">Every clip from this stream follows it: clip length, required #hashtags and @tags, call to action, what to clip and what to avoid. Leave empty to use the campaign brief from Settings. You can change it while the stream is running.</div>
@@ -1935,15 +1918,13 @@ Clip the funniest reactions. 15-45 seconds. Must include #brand #ad and tag @bra
     <div class="mstats"><div>Recording<b class="e">–</b></div><div>Chat<b class="c">–</b></div><div>Msgs / 10 s (median)<b class="r">–</b></div><div>Clips<b class="k">0</b></div></div>
     <canvas class="ch"></canvas>`;
   el.querySelector('.u').value = localStorage.getItem('chipper_url_' + slot) || (slot == 1 ? localStorage.getItem('chipper_url') || '' : '');
-  el.querySelector('.tp').innerHTML = tplOptions(localStorage.getItem('chipper_tpl_' + slot) || CFG.settings.template);
-  el.querySelector('.tp').onchange = e => localStorage.setItem('chipper_tpl_' + slot, e.target.value);
   el.querySelector('.spch').value = localStorage.getItem('chipper_speech_' + slot) || '';
   el.querySelector('.spch').onchange = e => localStorage.setItem('chipper_speech_' + slot, e.target.value);
-  const camp = () => ({brief: el.querySelector('.cb').value.trim(), length: el.querySelector('.cl').value, layout: el.querySelector('.cy').value});
+  const camp = () => ({brief: el.querySelector('.cb').value.trim(), length: el.querySelector('.cl').value});
   try { const c = JSON.parse(localStorage.getItem('chipper_camp_' + slot) || '{}');
-    el.querySelector('.cb').value = c.brief || ''; el.querySelector('.cl').value = c.length || ''; el.querySelector('.cy').innerHTML = layoutOpts(c.layout); el.querySelector('.cy').value = c.layout || 'auto';
+    el.querySelector('.cb').value = c.brief || ''; el.querySelector('.cl').value = c.length || '';
     if (c.brief) el.querySelector('.camp').open = true; } catch (e) {}
-  ['.cb', '.cl', '.cy'].forEach(k => el.querySelector(k).addEventListener('change', () => localStorage.setItem('chipper_camp_' + slot, JSON.stringify(camp()))));
+  ['.cb', '.cl'].forEach(k => el.querySelector(k).addEventListener('change', () => localStorage.setItem('chipper_camp_' + slot, JSON.stringify(camp()))));
   el.querySelector('.cup').onclick = async () => {
     localStorage.setItem('chipper_camp_' + slot, JSON.stringify(camp()));
     const r = await api('/api/live/campaign', {slot, ...camp()}); if (r.ok) toast('Campaign updated, new clips follow it');
@@ -1952,7 +1933,8 @@ Clip the funniest reactions. 15-45 seconds. Must include #brand #ad and tag @bra
     const url = el.querySelector('.u').value.trim(); if (!url) return toast('Paste a link first', true);
     localStorage.setItem('chipper_url_' + slot, url);
     const c = camp(); localStorage.setItem('chipper_camp_' + slot, JSON.stringify(c));
-    if ((await api('/api/start', {slot, url, template: el.querySelector('.tp').value, brief: c.brief || null, length: c.length, layout: c.layout, speech: el.querySelector('.spch').value})).ok) { toast(`Starting stream ${slot}…`); poll(); }
+    const fp = await framePicker({url}); if (!fp) return;
+    if ((await api('/api/start', {slot, url, ...fp, brief: c.brief || null, length: c.length, speech: el.querySelector('.spch').value})).ok) { toast(`Starting stream ${slot}…`); poll(); }
   };
   el.querySelector('.stop').onclick = async () => { await api('/api/stop', {slot}); poll(); };
   el.querySelector('.cut').onclick = async () => { if ((await api('/api/clip_now', {slot})).ok) toast('Clipping this moment…'); };
@@ -1978,7 +1960,7 @@ function renderStreams(jobs) {
     q('.dot').className = 'dot ' + (j.state === 'live' ? 'live' : idle ? '' : 'wait');
     q('.nm').textContent = idle ? '' : `${j.name}${j.template ? ' · ' + j.template : ''}`;
     q('.go').disabled = !idle; q('.stop').disabled = idle; q('.cut').disabled = j.state !== 'live';
-    q('.u').disabled = !idle; q('.tp').disabled = !idle; q('.rm').style.display = idle ? '' : 'none';
+    q('.u').disabled = !idle; q('.rm').style.display = idle ? '' : 'none';
     if (!idle && j.url && !q('.u').value) q('.u').value = j.url;
     q('.e').textContent = j.since ? fmtT(Math.floor(Date.now() / 1000 - j.since)) : '–';
     q('.c').innerHTML = idle ? '–' : j.chat_connected ? '<span style="color:var(--ok)">connected</span>' : '<span style="color:var(--yel)">connecting…</span>';
@@ -2029,16 +2011,6 @@ function drawChart(c, data, median) {
 /* ---------- template editor ---------- */
 const frameImg = new Image(); let frameOK = false, srcW = 1920, srcH = 1080;
 frameImg.onload = () => { frameOK = true; srcW = frameImg.naturalWidth; srcH = frameImg.naturalHeight; fixAspects(); drawAll(); };
-frameImg.src = '/frame.jpg?' + Date.now();
-$('#capBtn').onclick = async () => {
-  const url = $('#capUrl').value.trim();
-  if (!url) return toast('Paste the stream link first', true);
-  $('#capBtn').disabled = true; $('#capMsg').textContent = 'Grabbing a frame from the stream… (up to 30 s)';
-  const j = await api('/api/capture', {url});
-  $('#capBtn').disabled = false;
-  $('#capMsg').textContent = j.ok ? `Captured ${j.w}×${j.h}. Drag the boxes onto the facecam and the gameplay.` : 'Capture failed.';
-  if (j.ok) frameImg.src = '/frame.jpg?' + j.t;
-};
 const ed = $('#ed');
 function sizeEditor() { const r = ed.getBoundingClientRect(); ed.width = r.width * devicePixelRatio; ed.height = r.height * devicePixelRatio; }
 window.addEventListener('resize', () => { sizeEditor(); drawAll(); });
@@ -2059,7 +2031,7 @@ function fixBox(which) {                 // keep box aspect + inside the frame
 function fixAspects() { if (!T) return; fixBox('game'); if (T.layout === 'split') fixBox('cam'); }
 
 function drawAll() { if (!T) return; drawEditor(); drawPhone(); }
-function boxes() { if (!T) return []; return T.layout === 'split' ? ['game', 'cam'] : ['game']; }
+function boxes() { if (!T || T.layout === 'fit') return []; return T.layout === 'split' ? ['game', 'cam'] : ['game']; }
 const COL = {cam: '#ff3d6e', game: '#2ee6c8'};
 function drawEditor() {
   if (!ed.width) sizeEditor();
@@ -2067,7 +2039,8 @@ function drawEditor() {
   x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
   if (frameOK) x.drawImage(frameImg, 0, 0, W, H);
   else { x.fillStyle = '#5b6170'; x.font = `${16 * devicePixelRatio}px Segoe UI`; x.textAlign = 'center';
-    x.fillText('Click “Capture frame from live” to load a frame from the stream', W / 2, H / 2); x.textAlign = 'start'; }
+    x.fillText('Getting a frame…', W / 2, H / 2); x.textAlign = 'start'; }
+  if (T.layout === 'fit') return;
   x.fillStyle = '#0007';
   x.fillRect(0, 0, W, H);
   for (const k of boxes()) {
@@ -2091,8 +2064,8 @@ function hit(e) {
   }
   return null;
 }
-ed.onmousedown = e => { drag = hit(e); if (drag) drag.orig = [...T[drag.k]]; };
-window.addEventListener('mousemove', e => {
+ed.onpointerdown = e => { drag = hit(e); if (drag) { drag.orig = [...T[drag.k]]; ed.setPointerCapture(e.pointerId); } };
+window.addEventListener('pointermove', e => {
   if (!drag) { const h = hit(e); ed.style.cursor = h ? (h.mode === 'size' ? 'nwse-resize' : 'move') : 'default'; return; }
   const r = ed.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
   const b = T[drag.k], o = drag.orig;
@@ -2100,7 +2073,7 @@ window.addEventListener('mousemove', e => {
   else { b[2] = Math.max(0.04, o[2] + px - drag.px); }
   fixBox(drag.k); drawAll();
 });
-window.addEventListener('mouseup', () => drag = null);
+window.addEventListener('pointerup', () => drag = null);
 ed.addEventListener('wheel', e => {
   const h = hit(e); if (!h) return; e.preventDefault();
   const b = T[h.k], cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
@@ -2117,7 +2090,10 @@ function drawPhone() {
     else { x.fillStyle = '#1b1e25'; x.fillRect(0, dy, 540, dh); }
   };
   let gameTop = 0, gameH = 960;
-  if (T.layout === 'split') {
+  if (T.layout === 'fit') {
+    const fh = 540 * srcH / srcW;
+    if (frameOK) x.drawImage(frameImg, 0, 480 - fh / 2, 540, fh); else { x.fillStyle = '#1b1e25'; x.fillRect(0, 480 - fh / 2, 540, fh); }
+  } else if (T.layout === 'split') {
     const ch = camH() * s;
     if (T.cam_pos === 'top') { put(T.cam, 0, ch); gameTop = ch; } else { put(T.cam, 960 - ch, ch); }
     gameH = 960 - ch; put(T.game, gameTop, gameH);
@@ -2153,6 +2129,8 @@ function syncControls() {
   $$('#layoutSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === T.layout));
   $$('#posSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === T.cam_pos));
   $('#splitOpts').style.display = T.layout === 'split' ? '' : 'none';
+  $('#fitHint').style.display = T.layout === 'fit' ? '' : 'none';
+  $$('#trackSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === (T.track || '')));
   $('#split').value = T.split; $('#splitV').textContent = Math.round(T.split * 100) + '%';
   $('#capY').value = T.caption_y; $('#hookOn').checked = !!T.hook;
   $$('.sty').forEach(d => d.classList.toggle('on', d.dataset.k === T.caption_style));
@@ -2162,15 +2140,45 @@ $$('#posSeg button').forEach(b => b.onclick = () => { T.cam_pos = b.dataset.v; s
 $('#split').oninput = e => { T.split = +e.target.value; fixAspects(); syncControls(); drawAll(); };
 $('#capY').oninput = e => { T.caption_y = +e.target.value; drawPhone(); };
 $('#hookOn').onchange = e => { T.hook = e.target.checked; drawPhone(); };
-$('#saveTpl').onclick = async () => {
-  const name = $('#tplName').value.trim(); if (!name) return toast('Give the template a name', true);
+$$('#trackSeg button').forEach(b => b.onclick = () => {
+  if (b.dataset.v && FP.info && !FP.info.tracking) toast('Face tracking is still being set up on the PC. Clips use the box where you put it until it\'s ready');
+  T.track = b.dataset.v; syncControls();
+});
+
+/* ---------- frame picker: Next -> two frames -> place the boxes -> start ---------- */
+const FP = {resolve: null, info: null};
+function framePicker(src) {
+  return new Promise(resolve => {
+    FP.resolve = resolve; FP.info = null; frameOK = false;
+    const base = {...CFG.defaults, ...(CFG.templates[CFG.settings.template] || CFG.templates.Default || {})};
+    T = JSON.parse(JSON.stringify(base)); T.track = T.track || '';
+    $('#fpSub').textContent = 'Getting two frames from ' + (src.title || 'the video') + '… this can take up to a minute.';
+    $('#fpFrames').innerHTML = ''; $('#fpGo').disabled = true;
+    $('#fpick').hidden = false; sizeEditor(); syncControls(); drawAll();
+    api('/api/frames', src.file ? {file: src.file} : {url: src.url}).then(r => {
+      if ($('#fpick').hidden) return;
+      if (!r.ok) { $('#fpSub').textContent = r.error || 'Could not get a frame from that link.'; return; }
+      FP.info = r;
+      if (r.boxes) Object.assign(T, JSON.parse(JSON.stringify(r.boxes)));
+      $('#fpSub').textContent = (r.boxes ? 'These are the boxes you used last time for ' + (r.channel || 'this channel') + '. ' : '')
+        + 'Pick the frame that shows the facecam and the game best, then place the boxes.';
+      $('#fpFrames').innerHTML = r.frames.map((f, i) => `<button class="fr" data-i="${i}"><img src="${esc(f.url)}?t=${Date.now()}" alt="${esc(f.label)} frame"><span>${esc(f.label)}${f.at && !r.live ? ' · ' + fmtTime(f.at) : ''}</span></button>`).join('');
+      const pick = i => { $$('#fpFrames .fr').forEach(b => b.classList.toggle('on', +b.dataset.i === i)); frameOK = false; frameImg.src = r.frames[i].url + '?t=' + Date.now(); };
+      $$('#fpFrames .fr').forEach(b => b.onclick = () => pick(+b.dataset.i));
+      pick(r.live ? 0 : r.frames.length - 1);
+      $('#fpGo').disabled = false;
+    });
+  });
+}
+const fmtTime = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function fpDone(v) { $('#fpick').hidden = true; const r = FP.resolve; FP.resolve = null; if (r) r(v); }
+$('#fpGo').onclick = () => {
   fixAspects();
-  if ((await api('/api/templates', {name, template: T})).ok) { toast(`Saved “${name}”, new clips use it`); await loadConfig(); $('#tplLoad').value = name; }
+  const b = {layout: T.layout, cam_pos: T.cam_pos, split: T.split, cam: T.cam, game: T.game, track: T.layout === 'split' ? (T.track || '') : ''};
+  fpDone({token: FP.info && FP.info.token, keys: FP.info && FP.info.keys, boxes: b});
 };
-$('#delTpl').onclick = async () => {
-  const n = $('#tplLoad').value; if (!confirm(`Delete template “${n}”?`)) return;
-  await api('/api/templates/' + encodeURIComponent(n), {}, 'DELETE'); T = null; await loadConfig();
-};
+$('#fpCancel').onclick = () => fpDone(null); $('#fpClose').onclick = () => fpDone(null);
+$('#fpick').addEventListener('keydown', e => { if (e.key === 'Escape') fpDone(null); });
 
 /* ---------- clips ---------- */
 let CLIPS = [], clipsSig = '';
@@ -2898,23 +2906,28 @@ function renderVod(v) {
 function vodOpts() {
   const brief = $('#vodBrief').value.trim();
   try { localStorage.setItem('chipper_brief', brief); } catch (e) { /* private mode */ }
-  return {brief, genre: $('#vodGenre').value, layout: $('#vodLayout').value, length: $('#vodLen').value, speech: $('#vodSpeech').value};
+  return {brief, genre: $('#vodGenre').value, length: $('#vodLen').value, speech: $('#vodSpeech').value};
 }
 try { const b = localStorage.getItem('chipper_brief'); if (b) { $('#vodBrief').value = b; $('#vodBriefBox').open = true; } } catch (e) { /* ignore */ }
 $('#vodGo').onclick = async () => {
-  const url = $('#vodUrl').value.trim(), clips = +$('#vodN').value || 5, template = $('#vodTpl').value;
+  const url = $('#vodUrl').value.trim(), clips = +$('#vodN').value || 5;
   if (!url) return toast('Paste a link or choose “Upload a video”', true);
-  if ((await api('/api/vod/start', {url, clips, template, ...vodOpts()})).ok) { toast('Started. This can take a while for long streams'); poll(); }
+  const fp = await framePicker({url}); if (!fp) return;
+  if ((await api('/api/vod/start', {url, clips, ...fp, ...vodOpts()})).ok) { toast('Started. This can take a while for long streams'); poll(); }
 };
 $('#vodFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  const fd = new FormData(); fd.append('file', f); fd.append('clips', +$('#vodN').value || 5); fd.append('template', $('#vodTpl').value);
-  Object.entries(vodOpts()).forEach(([k, v]) => fd.append(k, v));
+  const fd = new FormData(); fd.append('file', f); fd.append('prepare', '1');
   $('#vodStatus').style.display = ''; $('#vodMsg').innerHTML = `<b><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Uploading</b> ${esc(f.name)}`;
   const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/vod/upload');
   xhr.upload.onprogress = ev => { if (ev.lengthComputable) $('#vodBar').style.width = (100 * ev.loaded / ev.total) + '%'; };
   xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch (_) {}
-    if (!j.ok) toast(j.error || 'Upload failed', true); else toast('Uploaded, finding the best moments'); e.target.value = ''; poll(); };
+    e.target.value = ''; $('#vodStatus').style.display = 'none';
+    if (!j.ok) return toast(j.error || 'Upload failed', true);
+    framePicker({file: j.file, title: f.name}).then(async fp => {
+      if (!fp) return;
+      if ((await api('/api/vod/start', {file: j.file, name: j.name, clips: +$('#vodN').value || 5, ...fp, ...vodOpts()})).ok) { toast('Finding the best moments'); poll(); }
+    }); };
   xhr.onerror = () => toast('Upload failed', true);
   xhr.send(fd);
 };
@@ -2998,11 +3011,9 @@ function renderWatch(w) {
         ${c.platform === 'youtube' ? `<label><input type="checkbox" data-k="uploads" ${c.uploads ? 'checked' : ''}> Clip new uploads</label>
         <label>longer than <input type="number" min="0" max="600" data-k="min_len" value="${c.min_len}"> min</label>
         <label>clips per video <input type="number" min="1" max="20" data-k="clips" value="${c.clips}"></label>` : ''}
-        <label>Template <select data-k="template">${tplOpts(c.template)}</select></label>
         <label>Content <select data-k="genre">${['auto', 'stream', 'music', 'trailer', 'podcast', 'business', 'sports', 'vlog'].map(g => `<option ${g === c.genre ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
         <label>Spoken <select data-k="speech">${[['', 'Default'], ['auto', 'Auto'], ['en', 'English'], ['hi', 'Hindi (हिंदी)'], ['hi-rom', 'Hinglish (Roman)'], ['ne', 'Nepali (नेपाली)'], ['ne-rom', 'Nepali (Roman)']].map(([v, t]) => `<option value="${v}" ${v === (c.speech || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-        <label>Layout <select data-k="layout" data-v="${esc(c.layout || 'auto')}">${layoutOpts(c.layout)}</select></label>
-      </div><textarea data-k="brief" rows="2" style="width:100%;margin-top:8px" placeholder="Campaign brief for this channel (optional): required #hashtags, @tags, length...">${esc(c.brief || '')}</textarea></details></div>`;
+      </div><div class="hint" style="margin-top:6px">Facecam and gameplay boxes: the ones you set the last time you started this channel. Until then, clips show the whole picture.</div><textarea data-k="brief" rows="2" style="width:100%;margin-top:8px" placeholder="Campaign brief for this channel (optional): required #hashtags, @tags, length...">${esc(c.brief || '')}</textarea></details></div>`;
   }).join('') : '<div class="mut">No channels yet. Add the channels you clip, then switch Auto-clip on.</div>';
   $('#wQueue').innerHTML = w.queue.length ? `<div class="sect" style="margin-top:10px;font-weight:700">Waiting to be clipped</div>` + w.queue.map(q =>
     `<div class="row" style="font-size:13px"><span><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><b>${esc(q.name)}</b>: ${esc(q.title.slice(0, 70))}</span><button class="btn sm" data-unq="${esc(q.url)}">✕</button></div>`).join('') : '';

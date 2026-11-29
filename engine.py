@@ -106,6 +106,35 @@ def stream_url(url, timeout=60):
     return (out, "") if out.startswith("http") else ("", (r.stdout + r.stderr).strip()[-300:] or "stream not live?")
 
 
+def source_media(url, timeout=90):
+    """For the frame picker: is it live, how long, a direct video address, and whose channel it is."""
+    last = ""
+    for a in auth_candidates()[:3]:
+        r = run(ytdlp_cmd() + _auth_args(a) + ["-J", "--skip-download", "--no-playlist", "--no-warnings",
+                                               "-f", "bv*[height<=1080]/b", url],
+                capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace")
+        if r.returncode == 0 and r.stdout.strip().startswith("{"):
+            j = json.loads(r.stdout)
+            media = j.get("url") or next((f.get("url") for f in j.get("requested_formats") or [] if f.get("vcodec") != "none"), "")
+            return {"live": bool(j.get("is_live")), "duration": float(j.get("duration") or 0), "media": media or "",
+                    "channel": j.get("channel") or j.get("uploader") or "", "uploader_id": j.get("uploader_id") or "",
+                    "channel_id": j.get("channel_id") or "", "site": (j.get("extractor_key") or "").lower(),
+                    "title": j.get("title") or ""}
+        last = (r.stderr or "")[-300:]
+        if not any(k in last for k in BOT_MARKERS):
+            break
+    raise RuntimeError("couldn't open that link: " + (last.strip().splitlines()[-1] if last.strip() else "no answer"))
+
+
+def grab_frame(src, out_jpg, at=0.0, live=False, timeout=90):
+    """One frame, at most 1280 wide. Videos and files seek fast to `at`; a live stream reads `at` seconds in."""
+    seek = ["-ss", f"{at:.2f}"]
+    cmd = ["ffmpeg", "-v", "error", "-y"] + ([] if live else seek) + ["-i", src] + (seek if live and at else []) + \
+          ["-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", out_jpg]
+    r = run(cmd, capture_output=True, text=True, timeout=timeout)
+    return r.returncode == 0 and os.path.isfile(out_jpg), (r.stderr or "")[-200:]
+
+
 def capture_frame(out_jpg, rec_path=None, url=None):
     """Grab one frame: from the running recording if there is one, else straight from the live stream."""
     if rec_path and os.path.exists(rec_path) and os.path.getsize(rec_path) > 2_000_000:
@@ -399,6 +428,7 @@ DEFAULT_TEMPLATE = {
     "progress_bar": False,      # thin bar along the bottom that fills as the clip plays
     "watermark": "",            # e.g. "@yourname", shown the whole clip
     "watermark_pos": "bottom",  # top | bottom
+    "track": "",                # "" | "face" = the cam box follows the face | "speaker" = follows whoever is talking
 }
 
 
@@ -3134,6 +3164,35 @@ Return ONLY JSON: {{"clips": [{{"start": seconds, "end": seconds, "score": 1-10,
         if len(keep) >= count * 2:
             break
     return sorted(keep, key=lambda c: c["start"])
+
+
+def template_scene(template):
+    """The scene a template stands for: gameplay (and facecam) windows, captions and hook where the template puts them."""
+    t = merged_template(template)
+    split = t["layout"] == "split"
+    camh = even(1920 * min(max(float(t.get("split") or 0.35), 0.15), 0.7))
+    vid = lambda role, x, y, w, h: {"kind": "video", "id": "v_" + role, "name": "Facecam" if role == "cam" else "Gameplay",
+                                    "role": role, "crop": list(t[role]), "x": x, "y": y, "w": w, "h": h, "shape": "rect",
+                                    "radius": 0.12, "border": 0, "bcolor": "#ffffff"}
+    layers = []
+    if split:
+        top = t["cam_pos"] == "top"
+        layers.append(vid("game", 0, camh if top else 0, 1080, 1920 - camh))
+        layers.append(vid("cam", 0, 0 if top else 1920 - camh, 1080, camh))
+    else:
+        layers.append(vid("game", 0, 0, 1080, 1920))
+    if t.get("watermark"):
+        layers.append({"kind": "text", "id": "wm", "name": "Watermark", "text": t["watermark"], "x": 540,
+                       "y": 70 if t.get("watermark_pos") == "top" else 1920 - (70 if t.get("progress_bar") else 50),
+                       "size": 40, "color": "#ffffff", "box": False, "bcolor": "#000000", "opacity": 0.55, "font": "Arial",
+                       "start": 0, "end": 0})
+    hy = (camh + 60 if t["cam_pos"] == "top" else 80) if split else 230
+    layers.append({"kind": "captions", "id": "cap", "name": "Captions", "x": 540, "y": float(t.get("caption_y") or 0.72) * 1920,
+                   "scale": 1.0, "style": t.get("caption_style") or "tiktok", "color": "", "hi": "", "words": 0, "font": ""})
+    layers.append({"kind": "hook", "id": "hook", "name": "Hook", "x": 540, "y": hy + 48, "scale": 1.0,
+                   "secs": float(t.get("hook_secs") or 3.5), "hidden": t.get("hook") is False})
+    return {"v": 1, "bg": {"type": "color", "color": "#000000", "color2": "#3a1c71", "image": "", "dim": 0.25, "blur": 14},
+            "progress": {"on": bool(t.get("progress_bar")), "color": "#ffd93d", "pos": "bottom", "h": 12}, "layers": layers}
 
 
 def layout_scene(mode, template=None):

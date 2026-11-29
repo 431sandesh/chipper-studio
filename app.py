@@ -35,6 +35,7 @@ import subprocess
 import engine as E
 import thumbs as TH
 import nvidia_enhance as NV
+import facetrack as FT
 import posting as P
 import tiktok_web as TW
 import discover as DS
@@ -369,6 +370,8 @@ def process_clip(task):
                 base = scene or E.layout_scene("fill", tpl)       # keep my-style captions, thirds and branding
                 base["layers"] = [full] + [l for l in base["layers"] if l.get("kind") != "video"]
                 scene = E.clean_scene(base)
+        if kind == "new" and not scene and tpl.get("track") and tpl.get("layout") == "split":
+            scene = follow_face(name, raw, tpl) or scene
         update_meta(name, status="rendering", template=tpl, scene=scene)
         words = [tuple(w) for w in m.get("words", [])] if settings["captions"] or kind != "new" else []
         if scene:
@@ -411,6 +414,34 @@ def process_clip(task):
 
 
 WORKING = {"render": 0, "post": 0}      # what is running right now (the updater waits for these)
+
+
+FACE = FT.FaceTracker(os.path.join(HERE, "models"), log)
+
+
+def follow_face(name, raw, tpl):
+    """The template as a scene whose facecam window follows the face (or whoever talks). None if it can't."""
+    if not FACE.available():
+        log(f"[{name}] face tracking isn't ready yet ({FACE.state}) - the facecam stays where you put it")
+        return None
+    try:
+        update_meta(name, status="following the face" if tpl["track"] == "face" else "finding who talks")
+        sw, sh = E.probe_size(raw)
+        t0 = time.time()
+        ks = FACE.keys(raw, tpl["cam"], tpl["track"], sw, sh)
+        if not ks:
+            log(f"[{name}] no face found in the facecam - it stays where you put it")
+            return None
+        scene = E.clean_scene(E.template_scene(tpl))
+        for l in scene["layers"]:
+            if l.get("role") == "cam":
+                l["keys"], l["kmode"] = ks, "smooth"
+        log(f"[{name}] facecam follows the {'face' if tpl['track'] == 'face' else 'speaker'} "
+            f"({len(ks)} moves, {time.time() - t0:.0f} s)")
+        return scene
+    except Exception as e:  # noqa: BLE001
+        log(f"[{name}] face tracking failed: {e}")
+        return None
 
 
 def worker():
@@ -546,12 +577,13 @@ class Job:
             bits.append({"template": "my template", "fit": "whole video", "fill": "fill screen"}[self.layout])
         return ", ".join(bits) or "brief saved"
 
-    def set_campaign(self, brief, layout="auto", length=""):
+    def set_campaign(self, brief, layout=None, length=""):
         """Change the campaign while the stream is running: clips made from now on follow the new rules."""
         if self.state == "idle":
             raise RuntimeError("that stream is not running")
         self.brief = (brief or "").strip()[:4000]
-        self.layout = layout if layout in ("auto", "template", "fit", "fill") else "auto"
+        if layout is not None:            # the frame picker set the layout at start; keep it unless one is sent
+            self.layout = layout if layout in ("auto", "template", "fit", "fill") else "auto"
         self.length = length if re.fullmatch(r"\d{1,3}-\d{1,3}", length or "") else ""
         self.ctx = {**(self.ctx or {}), "brief": self.brief, "plan": self.quick_plan(), "layout": self.layout,
                     "speech": getattr(self, "speech", "")}
@@ -1728,8 +1760,9 @@ class Watcher:
                 notify(f"🔴 {ch['name']} is live", "All stream slots are busy - stop one to clip this stream.",
                        click=tunnel.url or None, tags=["red_circle"])
             return
-        free.start(url, ch.get("template") or "", brief=ch.get("brief") or settings.get("campaign_brief", ""),
-                   layout=ch.get("layout") or "auto", speech=ch.get("speech") or "")      # the stream's clips follow this channel's brief
+        tname, lay = auto_boxes(ch)
+        free.start(url, tname, brief=ch.get("brief") or settings.get("campaign_brief", ""),
+                   layout=lay, speech=ch.get("speech") or "")      # the stream's clips follow this channel's brief
         self.live_slots[ch["id"]] = free.slot
         started = time.time()
         ch["_fail"] = {"url": url, "until": started + 300}       # no re-try for 5 min unless it really records
@@ -1772,8 +1805,9 @@ class Watcher:
         except RuntimeError:
             ch = {"clips": 5, "template": "", "brief": "", "genre": "auto", "layout": "auto"}
         try:
-            vod.start(url=q["url"], clips=ch.get("clips", 5), template=ch.get("template", ""),
-                      brief=ch.get("brief", ""), genre=ch.get("genre", "auto"), layout=ch.get("layout", "auto"),
+            tname, lay = auto_boxes(ch)
+            vod.start(url=q["url"], clips=ch.get("clips", 5), template=tname,
+                      brief=ch.get("brief", ""), genre=ch.get("genre", "auto"), layout=lay,
                       speech=ch.get("speech", ""))
             self.vod_from = q["ch"]
             log(f"[watch] clipping {q['name']}: {q['title'][:60]}")
@@ -2262,8 +2296,9 @@ def api_ytcookies():
 def api_start():
     data = request.get_json(force=True) or {}
     try:
-        get_job(data).start(data.get("url", ""), data.get("template", ""), brief=data.get("brief"),
-                            layout=data.get("layout") or "auto", length=data.get("length") or "",
+        tname, lay = boxes_for_start(data)
+        get_job(data).start(data.get("url", ""), tname or data.get("template", ""), brief=data.get("brief"),
+                            layout=lay or data.get("layout") or "auto", length=data.get("length") or "",
                             speech=data.get("speech") or "")
     except Exception as e:  # noqa: BLE001
         return fail(e)
@@ -2275,7 +2310,7 @@ def api_live_campaign():
     data = request.get_json(force=True) or {}
     try:
         j = get_job(data)
-        j.set_campaign(data.get("brief") or "", data.get("layout") or "auto", data.get("length") or "")
+        j.set_campaign(data.get("brief") or "", data.get("layout"), data.get("length") or "")
     except Exception as e:  # noqa: BLE001
         return fail(e)
     return ok(campaign=j.campaign_summary())
@@ -2296,6 +2331,178 @@ def api_clip_now():
         return fail("that stream is not live")
     j.enqueue(0, manual=True)
     return ok()
+
+
+# ---------------------------------------------------------------- frame picker: boxes set on a real frame, per channel
+# Before a stream or video starts, Chipper grabs two frames (start + middle; for a live stream: now + a few seconds
+# later). You pick one and place the facecam and gameplay boxes on it. The boxes are saved for that channel as a
+# hidden template ("@youtube:@handle"), so the next stream of the same channel, and auto-clip, use them too.
+FRAMES = {}          # token -> {"keys": [...], "file": path or ""}
+BOX_FIELDS = ("layout", "cam_pos", "split", "cam", "game", "track")
+
+
+def _frac_rect(v, d):
+    try:
+        x, y, w, h = [float(a) for a in v][:4]
+        w, h = min(max(w, 0.02), 1), min(max(h, 0.02), 1)
+        return [round(min(max(x, 0), 1 - w), 5), round(min(max(y, 0), 1 - h), 5), round(w, 5), round(h, 5)]
+    except (TypeError, ValueError):
+        return list(d)
+
+
+def clean_boxes(b):
+    b = b if isinstance(b, dict) else {}
+    lay = b.get("layout") if b.get("layout") in ("split", "full", "fit") else "split"
+    try:
+        split = min(max(float(b.get("split") or 0.35), 0.15), 0.7)
+    except (TypeError, ValueError):
+        split = 0.35
+    return {"layout": lay, "cam_pos": "bottom" if b.get("cam_pos") == "bottom" else "top", "split": round(split, 3),
+            "cam": _frac_rect(b.get("cam"), E.DEFAULT_TEMPLATE["cam"]), "game": _frac_rect(b.get("game"), E.DEFAULT_TEMPLATE["game"]),
+            "track": b.get("track") if b.get("track") in ("face", "speaker") and lay == "split" else ""}
+
+
+def boxes_name(keys):
+    """Name of the saved boxes for any of these channel keys, or ''."""
+    for k in keys or []:
+        if k and "@" + k.lower() in templates:
+            return "@" + k.lower()
+    return ""
+
+
+def save_boxes(keys, b):
+    """Save the boxes for the channel (caption look comes from the default template). Returns the template name."""
+    keys = [k.lower() for k in keys or [] if k]
+    if not keys:
+        keys = ["video:" + time.strftime("%Y%m%d")]
+    t = dict(active_template())
+    t.update(clean_boxes(b))
+    for k in keys:
+        templates["@" + k] = t
+    save_json(TEMPLATES_F, templates)
+    return "@" + keys[0]
+
+
+def channel_keys(ch):
+    """Keys an auto-clip channel's saved boxes can be under."""
+    ks = [f"{ch.get('platform')}:{(ch.get('key') or '').lower()}"]
+    if ch.get("channel_id"):
+        ks.append("youtube:" + ch["channel_id"].lower())
+    return ks
+
+
+def auto_boxes(ch):
+    """Auto-clip: the boxes saved for this channel; none yet -> the whole landscape picture (set the cam later)."""
+    if ch.get("layout") and ch["layout"] not in ("auto", "template", "fit", "fill"):
+        return ch.get("template") or "", ch["layout"]          # a saved editor layout picked for this channel
+    name = boxes_name(channel_keys(ch)) if ch.get("platform") else ""
+    if name:
+        return name, "fit" if templates[name].get("layout") == "fit" else "template"
+    return "", "fit"
+
+
+def _vod_file(name):
+    p = os.path.join(DIRS["vod"], os.path.basename(name or ""))
+    return p if name and os.path.isfile(p) else ""
+
+
+@app.post("/api/frames")
+def api_frames():
+    """Two frames to set the boxes on, plus the boxes saved for this channel last time."""
+    d = request.get_json(force=True) or {}
+    url, fpath = (d.get("url") or "").strip(), _vod_file(d.get("file"))
+    keys, live, src, dur, title, chan = [], False, "", 0.0, "", ""
+    try:
+        if fpath:
+            src, dur = fpath, E.probe_duration(fpath)
+        elif url:
+            kind, sid, url2 = "", "", url
+            if re.search(r"twitch\.tv/|tiktok\.com/@", url) or re.fullmatch(r"#?\w{2,30}", url):
+                kind, sid, url2, _ = E.parse_source(url)
+            if kind in ("twitch", "tiktok"):
+                keys, live, chan = [f"{kind}:{sid}"], True, sid
+                src, err = E.stream_url(url2)
+                if not src:
+                    return fail("that stream doesn't seem to be live: " + err[-120:])
+            else:
+                info = E.source_media(url)
+                live, dur, title, chan = info["live"], info["duration"], info["title"], info["channel"]
+                site = "youtube" if "youtube" in info["site"] else (info["site"] or "web")
+                keys = [f"{site}:{x}" for x in (info["uploader_id"], info["channel_id"]) if x]
+                src = info["media"]
+                if live:
+                    src = E.stream_url(url)[0] or src
+                if not src:
+                    return fail("couldn't find the video in that link")
+        else:
+            return fail("paste a link first")
+    except Exception as e:  # noqa: BLE001
+        return fail(str(e)[:300])
+    token = os.urandom(5).hex()
+    os.makedirs(os.path.join(DIRS["tmp"], "frames"), exist_ok=True)
+    if live:
+        plan = [(0.0, "Now"), (12.0, "12 seconds later")]
+    else:
+        plan = [(min(max(3.0, dur * 0.02), max(0.0, dur - 1)), "Start"), (max(0.0, dur / 2), "Middle")]
+    out = [None] * len(plan)
+
+    def one(i):
+        p = os.path.join(DIRS["tmp"], "frames", f"{token}_{i}.jpg")
+        good, err = E.grab_frame(src, p, plan[i][0], live)
+        out[i] = (p, err) if good else (None, err)
+    th = [threading.Thread(target=one, args=(i,)) for i in range(len(plan))]
+    [t.start() for t in th]
+    [t.join(120) for t in th]
+    frames = []
+    for i, (lab_t, lab) in enumerate(plan):
+        p, err = out[i] or (None, "timed out")
+        if p:
+            w, h = E.probe_size(p)
+            frames.append({"url": f"/frames/{os.path.basename(p)}", "label": lab, "at": round(lab_t, 1), "w": w, "h": h})
+    if not frames:
+        return fail("couldn't grab a frame: " + ((out[0] or (0, ""))[1] or "")[-150:])
+    FRAMES[token] = {"keys": keys, "file": os.path.basename(fpath) if fpath else ""}
+    saved = boxes_name(keys)
+    old = {k: templates[saved].get(k) for k in BOX_FIELDS} if saved else None
+    return ok(token=token, frames=frames, live=live, keys=keys, boxes=old, title=title, channel=chan,
+              tracking=FACE.available())
+
+
+@app.post("/api/facetrack/test")
+def api_facetrack_test():
+    """For checking the tracker on a clip that's already made (PC only): the keyframes it would use."""
+    if not is_local():
+        return fail("PC only")
+    d = request.get_json(force=True) or {}
+    m = read_meta(str(d.get("clip") or ""))
+    raw = os.path.join(DIRS["raw"], str(d.get("clip") or "") + ".mp4")
+    if not m or not os.path.isfile(raw):
+        return fail("no such clip with its source")
+    tpl = E.merged_template(m.get("template"))
+    cam = _frac_rect(d.get("cam"), tpl["cam"]) if d.get("cam") else tpl["cam"]
+    if not FACE.available():
+        return fail(f"face tracking is {FACE.state}: {FACE.error}")
+    sw, sh = E.probe_size(raw)
+    t0 = time.time()
+    ks = FACE.keys(raw, cam, d.get("mode") or "face", sw, sh)
+    return ok(keys=ks, secs=round(time.time() - t0, 1), cam=cam, size=[sw, sh], dur=E.probe_duration(raw))
+
+
+@app.get("/frames/<fname>")
+def frames_file(fname):
+    resp = send_from_directory(os.path.join(DIRS["tmp"], "frames"), os.path.basename(fname))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def boxes_for_start(d):
+    """(template name, layout) from the boxes the frame picker sent, or (None, None) if it sent none."""
+    b = d.get("boxes")
+    if not isinstance(b, dict):
+        return None, None
+    keys = (FRAMES.get(str(d.get("token") or "")) or {}).get("keys") or [k for k in d.get("keys") or [] if isinstance(k, str)]
+    name = save_boxes(keys, b)
+    return name, ("fit" if clean_boxes(b)["layout"] == "fit" else "template")
 
 
 @app.post("/api/capture")
@@ -2514,7 +2721,7 @@ def api_clip_full(name):
     m.pop("chat", None)
     if not m.get("scene") and request.args.get("scene"):      # the phone app's editor needs a scene to start from
         try:
-            m["scene"] = E.clean_scene(E.layout_scene("auto", m.get("template")))
+            m["scene"] = E.clean_scene(E.template_scene(m.get("template")) if m.get("template") else E.layout_scene("fit"))
         except Exception as e:  # noqa: BLE001
             log(f"default scene failed: {e}")
     return ok(clip=m, styles={k: {"label": v["label"], "words": v["words"], "upper": v["upper"], "mode": v["mode"], **v["css"],
@@ -4172,11 +4379,14 @@ def api_unschedule(name):
 def api_vod_start():
     data = request.get_json(force=True) or {}
     url = (data.get("url") or "").strip()
-    if not re.match(r"https?://", url):
+    fpath = _vod_file((FRAMES.get(str(data.get("token") or "")) or {}).get("file") or data.get("file"))
+    if not fpath and not re.match(r"https?://", url):
         return fail("paste the full link of the finished stream or video (https://...)")
     try:
-        vod.start(url=url, clips=int(data.get("clips") or 5), template=data.get("template") or "",
-                  brief=data.get("brief") or "", genre=data.get("genre") or "auto", layout=data.get("layout") or "auto",
+        tname, lay = boxes_for_start(data)
+        vod.start(url=None if fpath else url, file_path=fpath or None, clips=int(data.get("clips") or 5),
+                  template=tname or data.get("template") or "", name_hint=data.get("name") or "",
+                  brief=data.get("brief") or "", genre=data.get("genre") or "auto", layout=lay or data.get("layout") or "auto",
                   length=data.get("length") or "", speech=data.get("speech") or "")
     except (RuntimeError, ValueError) as e:
         return fail(e)
@@ -4195,6 +4405,8 @@ def api_vod_upload():
         return fail("unsupported file type")
     path = os.path.join(DIRS["vod"], f"upload_{time.strftime('%Y%m%d_%H%M%S')}{ext}")
     f.save(path)
+    if request.form.get("prepare"):          # the frame picker comes next; /api/vod/start starts it with the boxes
+        return ok(file=os.path.basename(path), name=f.filename)
     try:
         vod.start(file_path=path, clips=int(request.form.get("clips") or 5),
                   template=request.form.get("template") or "", name_hint=f.filename,
@@ -4289,6 +4501,7 @@ if __name__ == "__main__":
     sync_ytauth()
     threading.Thread(target=watcher.loop, daemon=True).start()
     threading.Thread(target=tts_setup, daemon=True).start()
+    threading.Thread(target=FACE.setup, daemon=True).start()
     threading.Thread(target=UPD.loop, daemon=True).start()
     log(f"Chipper Studio on http://127.0.0.1:{PORT}  (clips -> {out_dir()})")
     threading.Thread(target=tunnel.watchdog, daemon=True).start()

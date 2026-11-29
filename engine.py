@@ -1977,6 +1977,9 @@ def clean_scene(sc):
                     "rise": _num(mu.get("rise"), 4, 0, 20), "duck": mu.get("duck") is not False,
                     "offset": _num(mu.get("offset"), 0, 0, 3600)}
     out["loop"] = bool(sc.get("loop"))
+    tz = sc.get("teaser") if isinstance(sc.get("teaser"), dict) else {}
+    out["teaser"] = {"at": _num(tz.get("at"), 0, 0, 36000), "len": _num(tz.get("len"), 3, 1, 8)} if tz else None
+    out["replay"] = _num(sc.get("replay"), 0, 0, 4)
     layers = []
     for l in (sc.get("layers") or [])[:40]:
         if not isinstance(l, dict):
@@ -2505,6 +2508,81 @@ def apply_cuts(raw_path, start, end, cuts, work_dir, name):
     if r.returncode != 0 or not os.path.isfile(out):
         raise RuntimeError("could not cut the clip: " + (r.stderr or "")[-300:])
     return out
+
+
+def apply_inserts(src, start, end, teaser, replay, work_dir, name):
+    """The clip with a hook teaser in front (a few seconds from later in the clip) and/or its ending played again.
+    teaser = (source time, length) or None; replay = seconds of the ending to repeat. -> path, starting at 0."""
+    segs = ([(teaser[0], teaser[0] + teaser[1])] if teaser else []) + [(start, end)] + ([(end - replay, end)] if replay else [])
+    has_a = has_audio(src)
+    g = []
+    for i, (a, b) in enumerate(segs):
+        g.append(f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}]")
+        if has_a:
+            g.append(f"[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,"
+                     f"afade=t=out:st={max(0, b - a - 0.05):.3f}:d=0.05[a{i}]")
+    n = len(segs)
+    g.append("".join(f"[v{i}]" + (f"[a{i}]" if has_a else "") for i in range(n)) + f"concat=n={n}:v=1:a={1 if has_a else 0}[v]" + ("[a]" if has_a else ""))
+    out = os.path.join(work_dir, f"{name}_ins.mp4")
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", src, "-filter_complex", ";".join(g), "-map", "[v]"] + \
+          (["-map", "[a]"] if has_a else []) + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-c:a", "aac", "-b:a", "192k", out]
+    r = run(cmd, capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.isfile(out):
+        raise RuntimeError("could not add the hook teaser / replay: " + (r.stderr or "")[-300:])
+    return out
+
+
+def remap_inserts(scene, words, start, end, teaser, replay):
+    """Shift everything for apply_inserts. Scene times are relative to `start`; words and keyframes are source times.
+    The teaser and the replay get the words spoken in them (captions) and the crop the source had then."""
+    L = teaser[1] if teaser else 0.0
+    main = end - start
+    shift = lambda t: t - start + L                         # source time -> new time (main part)
+    pieces = ([(teaser[0], teaser[0] + L, 0.0)] if teaser else []) + ([(end - replay, end, L + main)] if replay else [])
+    nw = [(round(shift(a), 3), round(shift(b), 3), w) for a, b, w in (words or []) if b > start and a < end]
+    for a0, b0, at in pieces:
+        nw += [(round(max(a, a0) - a0 + at, 3), round(min(b, b0) - a0 + at, 3), w) for a, b, w in (words or []) if a >= a0 - 0.05 and b <= b0 + 0.05]
+    nw.sort(key=lambda x: x[0])
+    sc = json.loads(json.dumps(scene))
+    for l in sc.get("layers", []):
+        if l.get("kind") in ("text", "image", "third") and "start" in l:
+            if l.get("start") or l.get("end") or l.get("kind") == "third":
+                l["start"] = round((l.get("start") or 0) + L, 3)
+                if l.get("end"):
+                    l["end"] = round(l["end"] + L, 3)
+        elif l.get("kind") == "video" and l.get("keys"):
+            ks = sorted(l["keys"], key=lambda k: k[0])
+
+            def at(t):          # the crop the source had at time t
+                prev = ks[0]
+                for k in ks:
+                    if k[0] > t:
+                        if k is ks[0]:
+                            return list(k)
+                        u = (t - prev[0]) / max(1e-3, k[0] - prev[0])
+                        return [t] + [p + (q - p) * u for p, q in zip(prev[1:], k[1:])]
+                    prev = k
+                return [t] + list(ks[-1][1:])
+            new = [[round(shift(k[0]), 3), *k[1:]] for k in ks]
+            for a0, b0, at0 in pieces:
+                inner = [k for k in ks if a0 < k[0] < b0]
+                part = [at(a0)] + inner + [at(b0 - 0.02)]
+                new += [[round(k[0] - a0 + at0, 3), *k[1:]] for k in part]
+                if at0 == 0.0:                               # jump straight to the main part's crop after the teaser
+                    new.append([round(L - 0.01, 3), *at(b0 - 0.02)[1:]])
+                    new.append([round(L, 3), *at(start)[1:]])
+            l["keys"] = sorted(new, key=lambda k: k[0])[:80]
+    for fx in sc.get("fx", []):
+        fx["start"] = round(fx["start"] + L, 3)
+    sc["sfx"] = [{**x, "start": round(x["start"] + L, 3)} for x in sc.get("sfx", [])]
+    if isinstance(sc.get("bleep"), dict):
+        sp = sc["bleep"].get("spans") or []
+        out = [[round(shift(a), 3), round(shift(b), 3)] for a, b in sp]
+        for a0, b0, at0 in pieces:
+            out += [[round(a - a0 + at0, 3), round(b - a0 + at0, 3)] for a, b in sp if a >= a0 and b <= b0]
+        sc["bleep"]["spans"] = out
+    sc["teaser"], sc["replay"] = None, 0
+    return sc, nw
 
 
 def remap_cuts(scene, words, start, cuts):

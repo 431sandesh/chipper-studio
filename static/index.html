@@ -1523,6 +1523,9 @@ Clip the funniest moments from the podcast. 15-45 seconds. Must include #brandna
           <div class="row"><textarea id="edHook" rows="2" style="flex:1;min-height:52px" placeholder="Your hook. Press Enter for a new line"></textarea><input id="edHookSecs" type="number" step="0.5" min="0.5" max="15" style="width:70px"><span class="mut">s</span>
             <label><input type="checkbox" id="edHookOn"> show</label></div>
           <div class="row" style="margin-top:6px"><span class="mut">Look</span><div class="chips" id="edHookLooks" style="flex:1"></div><input type="color" id="edHookAcc" title="Accent colour"></div>
+          <div class="row" id="edTzRow" style="margin-top:8px"><span class="mut">Hook clip</span><select id="edTzLen" aria-label="Hook clip length"><option value="2">2 s</option><option value="3" selected>3 s</option><option value="4">4 s</option><option value="5">5 s</option></select>
+            <button class="btn sm pri" id="edTzSet"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Use from the playhead</button><button class="btn sm" id="edTzOff">Remove</button><span class="mut" id="edTzInfo"></span></div>
+          <div class="hint">Plays a few seconds from the playhead at the very start, before the clip begins. Use it when the best moment comes late. The hook text shows on top of it. You see it in the rendered clip.</div>
           <div class="sect"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg>Re-make captions from the sound</div>
           <div class="row"><select id="edSpeech"><option value="">Default language</option><option value="auto">Auto-detect</option><option value="en">English</option><option value="hi">Hindi, हिंदी captions</option><option value="hi-rom">Hindi, Hinglish (Roman) captions</option><option value="ne">Nepali, नेपाली captions</option><option value="ne-rom">Nepali, Roman captions</option></select>
             <button class="btn sm pri" id="edRecap"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg>Re-make captions</button></div>
@@ -1627,6 +1630,7 @@ Clip the funniest moments from the podcast. 15-45 seconds. Must include #brandna
           <div class="hint">The music sits under the voice and swells in the last seconds. It pulls people to the end. Use music you are allowed to post (YouTube Audio Library, Pixabay, your own).</div>
           <div class="sect"><svg class="i" aria-hidden="true"><use href="#i-repeat"/></svg>Loop ending</div>
           <label class="f"><input type="checkbox" id="edLoop"> Blend the last half second into the first frame, so the replay feels seamless (more rewatches)</label>
+          <div class="row" id="edReplayRow"><span class="mut">Replay the ending</span><select id="edReplay"><option value="0">Off</option><option value="1">Last 1 s</option><option value="2">Last 2 s</option><option value="3">Last 3 s</option></select><span class="mut">plays the last seconds again, with sound</span></div>
           <div class="hint">Built-in sounds are made by Chipper itself, so they are safe to post. Viral meme sounds copied from other videos can get your clip muted or claimed.</div>
           <div class="hint">Every sound and effect on this clip is listed under More, Effects.</div>
           <div class="sect">On this clip</div>

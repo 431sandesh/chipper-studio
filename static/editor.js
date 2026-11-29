@@ -961,6 +961,7 @@
     const m = MU(); $('#edMuFile').value = m.file || '';
     $('#edMuVol').value = m.vol; $('#edMuPeak').value = m.peak; $('#edMuRise').value = String(m.rise);
     $('#edMuOff').value = m.offset || 0; $('#edMuDuck').checked = m.duck !== false; $('#edLoop').checked = !!ED.scene.loop;
+    $('#edReplay').value = String(ED.scene.replay || 0); drawTeaser();
     $$('.mubox').forEach(e => e.style.opacity = m.file ? 1 : 0.4);
     if (m.file && !muAudio.src.endsWith(encodeURIComponent(m.file))) muAudio.src = '/assets/' + encodeURIComponent(m.file);
     if (!m.file) muAudio.pause();
@@ -972,6 +973,20 @@
   $('#edMuOff').onchange = act(e => { MU().offset = Math.max(0, +e.target.value || 0); });
   $('#edMuDuck').onchange = act(e => { MU().duck = e.target.checked; });
   $('#edLoop').onchange = act(e => { ED.scene.loop = e.target.checked; });
+  $('#edReplay').onchange = act(e => { ED.scene.replay = +e.target.value; });
+  function drawTeaser() {
+    const tz = ED.scene.teaser;
+    $('#edTzInfo').textContent = tz ? `Opens with ${fmt(tz.at)}–${fmt(tz.at + tz.len)}` : '';
+    $('#edTzOff').style.display = tz ? '' : 'none';
+    if (tz) $('#edTzLen').value = String(Math.round(tz.len));
+  }
+  $('#edTzSet').onclick = act(() => {
+    const len = +$('#edTzLen').value || 3, at = Math.max(0, Math.min(tNow(), (ED.dur || 999) - len));
+    ED.scene.teaser = {at: +at.toFixed(2), len}; drawTeaser();
+    toast(`The clip now opens with ${fmt(at)}–${fmt(at + len)}. Render to see it`);
+  });
+  $('#edTzOff').onclick = act(() => { ED.scene.teaser = null; drawTeaser(); toast('Hook clip removed'); });
+  $('#edTzLen').onchange = act(() => { if (ED.scene.teaser) { ED.scene.teaser.len = +$('#edTzLen').value; drawTeaser(); } });
   $('#edMuUp').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     const fd = new FormData(); fd.append('file', f); toast('Uploading music…');
@@ -2160,7 +2175,7 @@
     else if (t === 'vfx') fxMove($('#edFxBtns'), hs());
     else if (t === 'voice') { fxMove($('#edVoiceBox'), M); voiceSetup(); }
     else if (t === 'loop') {
-      fxMove($('#edLoop').closest('label'), M);
+      fxMove($('#edLoop').closest('label'), M); fxMove($('#edReplayRow'), M);
       const r = row('<span class="ctlab">Rise at end</span>'); fxMove($('#edMuPeak').closest('.row'), r); r.lastChild.style.flex = '1';
       if (!$('#edMuFile').value) row('<span class="mut" style="font-size:12px">Rise at the end needs background music. Pick it under Sounds.</span>');
     }

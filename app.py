@@ -3613,11 +3613,29 @@ def cut_source(name, m, raw, scene, words):
     ts = m.get("trim_start") or 0
     te = m.get("trim_end") or E.probe_duration(raw)
     cuts = E.clean_cuts(m.get("cuts"), ts, te)
-    if not cuts or not scene:
+    tz = (scene or {}).get("teaser")
+    rp = float((scene or {}).get("replay") or 0)
+    if (not cuts and not tz and not rp) or not scene:
         return raw, ts, m.get("trim_end"), scene, words, None
-    path = E.apply_cuts(raw, ts, te, cuts, DIRS["tmp"], name + "_" + os.urandom(2).hex())
-    sc, w = E.remap_cuts(scene, words, ts, cuts)
-    return path, 0.0, None, sc, w, path
+    src, st, en, sc, w, tmp = raw, ts, te, scene, words, None
+    if cuts:
+        src = tmp = E.apply_cuts(raw, ts, te, cuts, DIRS["tmp"], name + "_" + os.urandom(2).hex())
+        sc, w = E.remap_cuts(scene, words, ts, cuts)
+        f = E.cut_mapper(ts, cuts)
+        st, en = 0.0, f(te)
+        tz = tz and {"at": f(ts + tz["at"]), "len": tz["len"]}
+    else:
+        tz = tz and {"at": ts + tz["at"], "len": tz["len"]}
+    if tz or rp:
+        L = min(tz["len"], max(0.5, en - tz["at"])) if tz else 0
+        teaser = (min(max(st, tz["at"]), en - 0.5), L) if tz else None
+        rp = min(rp, max(0.0, (en - st) / 2))
+        path = E.apply_inserts(src, st, en, teaser, rp, DIRS["tmp"], name + "_" + os.urandom(2).hex())
+        sc, w = E.remap_inserts(sc, w, st, en, teaser, rp)
+        if tmp and os.path.isfile(tmp):
+            os.remove(tmp)
+        return path, 0.0, None, sc, w, path
+    return src, st, None, sc, w, tmp
 
 
 def cover_p(name, kind="cover.jpg"):

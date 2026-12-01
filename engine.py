@@ -1999,7 +1999,8 @@ def clean_scene(sc):
                         keys=sorted([[_num(q[0], 0, 0, 86400), _num(q[1], 0, 0, 1), _num(q[2], 0, 0, 1)]
                                      + ([_num(q[3], 0.1, 0.02, 1), _num(q[4], 0.1, 0.02, 1)] if len(q) == 5 else [])
                                      for q in (l.get("keys") or [])[:80] if isinstance(q, list) and len(q) in (3, 5)]),
-                        kmode="cut" if l.get("kmode") == "cut" else "smooth", opacity=_num(l.get("opacity"), 1, 0.05, 1))
+                        kmode="cut" if l.get("kmode") == "cut" else "smooth", opacity=_num(l.get("opacity"), 1, 0.05, 1),
+                        fh=bool(l.get("fh")), fv=bool(l.get("fv")))
         elif k == "image":
             base.update(file=os.path.basename(str(l.get("file") or ""))[:120], x=_num(l.get("x"), 540),
                         y=_num(l.get("y"), 300), w=_num(l.get("w"), 300, 20, 4000),
@@ -2010,6 +2011,7 @@ def clean_scene(sc):
             c = l.get("crop") if isinstance(l.get("crop"), list) and len(l.get("crop")) == 4 else [0, 0, 1, 1]
             cw, ch = _num(c[2], 1, 0.02, 1), _num(c[3], 1, 0.02, 1)
             base["crop"] = [_num(c[0], 0, 0, 1 - cw), _num(c[1], 0, 0, 1 - ch), cw, ch]
+            base.update(fh=bool(l.get("fh")), fv=bool(l.get("fv")))
             if not base["file"]:
                 continue
         elif k == "text":
@@ -2682,8 +2684,9 @@ def render_scene(raw_path, out_path, scene, words, hook_text, work_dir, start=0.
             if l["role"] == "cam" and bspans and sc["bleep"]["camblur"]:      # hide the mouth while the word is bleeped
                 cblur = f",boxblur=24:3:enable='{bexpr}'"
             cropf = _crop_zoom(l, sw, sh, start, bw_, bh_) if crop_zooms(l) else _crop_keys(l, sw, sh, start)
+            flip = (",hflip" if l.get("fh") else "") + (",vflip" if l.get("fv") else "")      # mirrored picture
             g.append(f"[s{si}]{cropf},scale={bw_}:{bh_}:force_original_aspect_ratio=increase:"
-                     f"flags=lanczos,crop={bw_}:{bh_}{cblur},setsar=1,format=rgba[v{n}]")
+                     f"flags=lanczos,crop={bw_}:{bh_}{cblur}{flip},setsar=1,format=rgba[v{n}]")
             si += 1
             vlab = f"v{n}"
             if l["shape"] != "rect":
@@ -2725,7 +2728,8 @@ def render_scene(raw_path, out_path, scene, words, hook_text, work_dir, start=0.
                 nw, nh = 1000, 1000
             ih = even(max(2, iw * (c[3] * nh) / max(1, c[2] * nw)))
             cf = "" if c == [0, 0, 1, 1] else f"crop=iw*{c[2]:.4f}:ih*{c[3]:.4f}:iw*{c[0]:.4f}:ih*{c[1]:.4f},"
-            g.append(f"[{ii}:v]{cf}scale={iw}:{ih}:flags=lanczos,format=rgba[ip{n}]")
+            flip = (",hflip" if l.get("fh") else "") + (",vflip" if l.get("fv") else "")
+            g.append(f"[{ii}:v]{cf}scale={iw}:{ih}:flags=lanczos{flip},format=rgba[ip{n}]")
             src = f"ip{n}"
             if l.get("shape", "rect") != "rect":       # cut the picture to the shape, keeping its own see-through parts
                 mp = tmp(".pgm")

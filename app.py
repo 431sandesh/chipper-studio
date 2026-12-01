@@ -1893,9 +1893,10 @@ def api_watch_latest():
 
 @app.post("/api/watch/unqueue")
 def api_watch_unqueue():
-    url = (request.get_json(force=True) or {}).get("url")
+    d = request.get_json(force=True) or {}
+    url = d.get("url")
     with watcher.lock:
-        watcher.data["queue"] = [q for q in watcher.data["queue"] if q["url"] != url]
+        watcher.data["queue"] = [] if d.get("all") else [q for q in watcher.data["queue"] if q["url"] != url]
     watcher.save()
     return ok(**watcher.info())
 

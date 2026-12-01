@@ -424,10 +424,13 @@
   const loadImg = f => { if (f && !ED.imgs[f]) { const i = new Image(); i.src = '/assets/' + encodeURIComponent(f); ED.imgs[f] = i; } return ED.imgs[f]; };
   const imgCrop = l => l.crop || [0, 0, 1, 1];
   const imgH = l => { const i = loadImg(l.file), c = imgCrop(l); return i && i.naturalWidth ? l.w * (c[3] * i.naturalHeight) / (c[2] * i.naturalWidth) : l.w; };
+  // flipped layers: mirror the drawing around the box centre (the clip region is already set)
+  const mirror = (l, cx, cy) => { if (!l.fh && !l.fv) return; PX.translate(cx, cy); PX.scale(l.fh ? -1 : 1, l.fv ? -1 : 1); PX.translate(-cx, -cy); };
   function drawImageLayer(l, i) {
     const h = imgH(l), c = imgCrop(l), x0 = l.x - l.w / 2, y0 = l.y - h / 2;
     PX.save(); PX.globalAlpha = l.opacity;
     if (l.shape && l.shape !== 'rect') { pathOf(shapePoints(l.shape, l.w, h, l.radius ?? 0.12), x0, y0); PX.clip(); }
+    mirror(l, (x0 + l.w / 2) * K, (y0 + h / 2) * K);
     PX.drawImage(i, c[0] * i.naturalWidth, c[1] * i.naturalHeight, c[2] * i.naturalWidth, c[3] * i.naturalHeight, x0 * K, y0 * K, l.w * K, h * K);
     PX.restore();
   }
@@ -1517,6 +1520,7 @@
       h += `</div><div class="shapes">${SHAPES.map(([k, t]) => `<button data-shape="${k}" title="${t}" class="${l.shape === k ? 'on' : ''}">${shapeSvg(k)}</button>`).join('')}</div><div class="pgrid">`;
       if (l.shape === 'round') h += row('Corners', `<input type="range" data-k="radius" min="0.02" max="0.5" step="0.01" value="${l.radius}">`);
       h += row('Border', `<input type="range" data-k="border" min="0" max="40" step="1" value="${l.border}" style="width:140px"><input type="color" data-k="bcolor" value="${l.bcolor}">`);
+      h += row('Flip', `<button class="btn sm ${l.fh ? 'pri' : ''}" data-a="fliph">↔ Horizontally</button><button class="btn sm ${l.fv ? 'pri' : ''}" data-a="flipv">↕ Vertically</button>`);
       h += row('Size', `<button class="btn sm" data-a="full">Fill screen</button><button class="btn sm" data-a="square">1:1</button><button class="btn sm" data-a="wide">16:9</button><button class="btn sm" data-a="tall">9:16</button>`);
       h += `</div><div class="sect">What this window shows - drag the box on the stream, drag its corner or scroll to zoom</div><canvas id="edSrc"></canvas>
         <div class="row" style="margin-top:6px"><button class="btn sm" data-a="srcfull">Whole stream</button><select id="edTplPick">${Object.keys(CFG.templates).map(n => `<option>${esc(n)}</option>`).join('')}</select>
@@ -1532,6 +1536,7 @@
     } else if (l.kind === 'image') {
       h += row('Size', `<input type="range" data-k="w" min="40" max="1080" step="2" value="${l.w}">`);
       h += row('Opacity', `<input type="range" data-k="opacity" min="0.05" max="1" step="0.05" value="${l.opacity}">`);
+      h += row('Flip', `<button class="btn sm ${l.fh ? 'pri' : ''}" data-a="fliph">↔ Horizontally</button><button class="btn sm ${l.fv ? 'pri' : ''}" data-a="flipv">↕ Vertically</button>`);
       h += timeRow(l);
     } else if (l.kind === 'text') {
       h += row('Text', `<textarea data-k="text" data-focus rows="2" style="flex:1;min-height:52px" placeholder="Enter = new line">${esc(l.text)}</textarea>`);
@@ -1595,6 +1600,8 @@
       if (a === 'captab') return edTab('caps');
       act(() => {
         if (a === 'center') { const [bx, , bw] = bounds(l); l.x += 540 - (bx + bw / 2); }
+        else if (a === 'fliph') { l.fh = !l.fh; toast(l.fh ? 'Flipped left-right' : 'Back to normal'); }
+        else if (a === 'flipv') { l.fv = !l.fv; toast(l.fv ? 'Flipped upside down' : 'Back to normal'); }
         else if (a === 'full') { l.x = 0; l.y = 0; l.w = 1080; l.h = 1920; l.shape = 'rect'; l.border = 0; }
         else if (a === 'square' || a === 'wide' || a === 'tall') { const r = {square: 1, wide: 16 / 9, tall: 9 / 16}[a], cx = l.x + l.w / 2, cy = l.y + l.h / 2;
           l.w = Math.min(1080, a === 'tall' ? 600 : 1000); l.h = l.w / r; l.x = cx - l.w / 2; l.y = cy - l.h / 2; }
@@ -1717,6 +1724,7 @@
     }
     PX.save(); pathOf(shapePoints(l.shape, l.w, l.h, l.radius), l.x, l.y); PX.clip();
     const c = cropAt(l, V.currentTime);
+    mirror(l, (l.x + l.w / 2) * K, (l.y + l.h / 2) * K);
     if (V.videoWidth) PX.drawImage(V, c[0] * srcW(), c[1] * srcH(), c[2] * srcW(), c[3] * srcH(), l.x * K, l.y * K, l.w * K, l.h * K);
     else { PX.fillStyle = '#1b1e25'; PX.fillRect(l.x * K, l.y * K, l.w * K, l.h * K); }
     PX.restore();
